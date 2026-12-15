@@ -214,6 +214,21 @@
     .toast{position:fixed;left:50%;bottom:22px;z-index:40;transform:translateX(-50%);max-width:min(520px,calc(100% - 28px));border-radius:13px;background:var(--navy);color:#fff;padding:11px 16px;box-shadow:0 10px 28px rgba(5,24,45,.3);font-weight:900;text-align:center}
     @keyframes appear{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
     @keyframes correctPop{0%{opacity:0;transform:scale(.55)}18%{opacity:1;transform:scale(1.08)}35%,75%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.03)}}
+    .random-categories{display:flex;flex-direction:column;gap:7px}
+    .category-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    .category-actions button{border:1px solid var(--line);border-radius:8px;background:white;color:var(--navy);font-weight:800;padding:5px 10px;cursor:pointer;min-height:34px}
+    .category-count{margin-left:auto;font-size:.82rem;font-weight:800;color:var(--navy)}
+    .category-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;max-height:160px;overflow:auto;padding:2px;overscroll-behavior:contain}
+    .category-choice{display:flex;gap:5px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);font-size:.82rem;min-height:38px;padding:5px 7px;cursor:pointer;line-height:1.2}
+    .category-choice[aria-pressed="true"]{background:var(--sky);border-color:var(--blue);color:var(--navy);font-weight:800}
+    .category-choice .category-mark{flex:none;font-weight:900;min-width:36px}
+    .problem-options{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+    .problem-option{border:2px solid var(--line);border-radius:10px;background:white;color:var(--navy);font-weight:800;min-height:42px;padding:5px 9px;cursor:pointer;white-space:nowrap;font-size:.9rem}
+    .problem-option[aria-pressed="true"]{background:var(--sky);border-color:var(--blue)}
+    .work-grid.no-scratch{grid-template-columns:minmax(0,1fr)}
+    .work-grid.no-scratch .answer-side{width:min(760px,100%);justify-self:center}
+    .answer-side.no-steps{grid-template-rows:auto}
+    .start-btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
     .hidden{display:none!important}
     @media (max-width:1080px){.header-note{display:none}.user-chip{max-width:180px;overflow:hidden;text-overflow:ellipsis}header h1{font-size:1.25rem}}
     @media (max-width:1050px){.work-grid{grid-template-columns:minmax(380px,1.08fr) minmax(440px,.92fr)}.answer-zone{grid-template-columns:minmax(220px,1fr) 180px}.key{min-height:44px}.scratch-title{font-size:.9rem}.draw-tool{padding-inline:8px}}
@@ -266,6 +281,11 @@
           <div class="setting-block" id="categorySection">
             <div class="section-title">分類</div>
             <select id="categorySelect" aria-label="問題の分類"></select>
+            <div class="random-categories hidden" id="randomCategories">
+              <div class="category-actions"><button type="button" id="selectAllCategories">全選択</button><button type="button" id="clearCategories">選択解除</button><span class="category-count" id="categoryCount"></span></div>
+              <div class="category-list" id="categoryList" aria-label="出題する分類（複数選択）"></div>
+              <p class="setting-hint">選んだ分類だけからランダムに出題します。</p>
+            </div>
           </div>
           <div class="setting-block">
             <div class="section-title">数の大きさ</div>
@@ -306,6 +326,10 @@
     <section class="problem-screen screen hidden" id="problemScreen">
       <div class="problem-toolbar">
         <button class="back-settings-btn" id="backToSettingsBtn" type="button">← 設定にもどる</button>
+        <div class="problem-options" aria-label="問題画面の表示設定">
+          <button class="problem-option" id="toggleScratch" type="button" aria-pressed="true">書き込み：あり</button>
+          <button class="problem-option" id="toggleSteps" type="button" aria-pressed="true">式：あり</button>
+        </div>
         <div class="problem-nav">
           <button class="prev-btn" id="prevBtn" type="button" disabled><span class="next-arrow" aria-hidden="true">←</span><span>まえのもんだい</span></button>
           <button class="new-btn" id="newBtn" type="button"><span>つぎのもんだい</span><span class="next-arrow" aria-hidden="true">➜</span></button>
@@ -427,7 +451,7 @@
   const OP_PREFIX={add:'a',sub:'s',mul:'m',div:'d'};
   const r=(min,max)=>Math.floor(Math.random()*(max-min+1))+min;
   const pick=a=>a[r(0,a.length-1)];
-  const settings={mode:'category',op:'add',selectedOps:new Set(['add']),category:1,level:'auto',questionCount:10,sounds:{correct:true,wrong:true}};
+  const settings={mode:'category',op:'add',selectedOps:new Set(['add']),selectedCategories:new Set([1,2,3,4,5]),category:1,showScratch:true,showSteps:true,level:'auto',questionCount:10,sounds:{correct:true,wrong:true}};
   const boys=['れん','みなと','ゆうま','そう','りつ','いつき','あらた','やまと','あさひ','はると'];
   const girls=['ひなた','さくら','あおい','りん','ゆい','りこ','めい','つむぎ','みお','あん'];
   const names=[...boys,...girls];
@@ -703,8 +727,9 @@
   }
   function syncCountPresets(){document.querySelectorAll('.count-preset').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.count)===settings.questionCount))}
   function startProblemView(){
+    if(settings.mode==='operation'&&!selectedCategoryIds().length){showToast('出題する分類を1つ以上選んでください。');return}
     sessionQuestionCount=normalizedQuestionCount();problemHistory=[createProblem()];historyIndex=0;
-    $('settingsScreen').classList.add('hidden');$('problemScreen').classList.remove('hidden');renderProblem(problemHistory[0]);
+    $('settingsScreen').classList.add('hidden');$('problemScreen').classList.remove('hidden');updateProblemOptions();renderProblem(problemHistory[0]);
     requestAnimationFrame(()=>{resizeScratchCanvas(false);clearScratchpad()});window.scrollTo(0,0)
   }
   function renderProfileChoices(){
@@ -756,7 +781,42 @@
     list.forEach(m=>{const o=document.createElement('option');o.value=m[0];o.textContent=`${OPS[m[1]]}（${m[2]}）｜${classificationCode(m[1],m[0])}`;sel.appendChild(o)});
     if(!list.some(m=>m[0]===settings.category))settings.category=list[0][0];sel.value=settings.category;
   }
-  function chooseId(){if(settings.mode==='all')return r(1,26);if(settings.mode==='operation')return pick(META.filter(m=>settings.selectedOps.has(m[1])))[0];return settings.category}
+  function eligibleCategories(){return META.filter(m=>settings.selectedOps.has(m[1]))}
+  function selectedCategoryIds(){return eligibleCategories().filter(m=>settings.selectedCategories.has(m[0])).map(m=>m[0])}
+  function updateRandomCategories(){
+    const list=$('categoryList'), eligible=eligibleCategories();
+    list.innerHTML=eligible.map(m=>`<button type="button" class="category-choice" data-category="${m[0]}" aria-pressed="${settings.selectedCategories.has(m[0])}"><span class="category-mark">${classificationCode(m[1],m[0])}</span><span>${esc(m[2])}</span></button>`).join('');
+    list.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{const id=Number(b.dataset.category);if(settings.selectedCategories.has(id))settings.selectedCategories.delete(id);else settings.selectedCategories.add(id);updateRandomCategoryState()});
+    updateRandomCategoryState();
+  }
+  function updateRandomCategoryState(){
+    $('categoryList').querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-pressed',settings.selectedCategories.has(Number(b.dataset.category))));
+    const n=selectedCategoryIds().length;
+    $('categoryCount').textContent=`${n}/${eligibleCategories().length}分類`;
+    $('startProblemBtn').disabled=settings.mode==='operation'&&n===0;
+  }
+  function syncMode(){
+    document.querySelectorAll('.mode-btn').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode===settings.mode));
+    $('categorySection').classList.toggle('hidden',settings.mode==='all');
+    $('categorySelect').classList.toggle('hidden',settings.mode!=='category');
+    $('randomCategories').classList.toggle('hidden',settings.mode!=='operation');
+    $('operationSection').classList.toggle('hidden',settings.mode==='all');
+    $('selectionHint').textContent=settings.mode==='category'?'選んだ分類の類題が出ます。数字や場面は問題ごとに変わります。':settings.mode==='operation'?'演算を選び、その中から出題したい分類を複数選べます。':'26種類すべてからランダムに出ます。';
+    syncOpButtons();updateRandomCategories();
+  }
+  function chooseId(){if(settings.mode==='all')return r(1,26);if(settings.mode==='operation')return pick(selectedCategoryIds());return settings.category}
+  function updateProblemOptions(){
+    const grid=document.querySelector('.work-grid'),side=document.querySelector('.answer-side');
+    document.querySelector('.scratch-card').classList.toggle('hidden',!settings.showScratch);
+    grid.classList.toggle('no-scratch',!settings.showScratch);
+    document.querySelector('.steps').classList.toggle('hidden',!settings.showSteps);
+    side.classList.toggle('no-steps',!settings.showSteps);
+    $('toggleScratch').setAttribute('aria-pressed',settings.showScratch);
+    $('toggleScratch').textContent='書き込み：'+(settings.showScratch?'あり':'なし');
+    $('toggleSteps').setAttribute('aria-pressed',settings.showSteps);
+    $('toggleSteps').textContent='式：'+(settings.showSteps?'あり':'なし');
+    if(settings.showScratch)requestAnimationFrame(()=>resizeScratchCanvas(true));
+  }
   function hasCarry(q){
     const exp=q.steps[0][1],nums=(exp.match(/\d+/g)||[]).map(Number);
     if(q.op==='add')return exp.includes('＋')&&nums.length>1&&(nums[0]%10+nums[1]%10>=10);
@@ -850,8 +910,12 @@
   }
   function reveal(){if(revealed>=current.steps.length)return;markHelpUsed();appendRevealedStep(revealed);revealed++;if(current?.ui){current.ui.revealed=revealed;current.ui.usedHelp=usedHelp;current.ui.currentAttemptIndex=currentAttemptIndex}const names=['② けいさんを見る','③ こたえを見る','ぜんぶ見ました'];$('revealBtn').textContent=names[revealed-1];if(revealed===current.steps.length)$('revealBtn').disabled=true}
   function syncOpButtons(){document.querySelectorAll('.op-btn[data-op]').forEach(b=>b.setAttribute('aria-pressed',settings.mode==='operation'?settings.selectedOps.has(b.dataset.op):b.dataset.op===settings.op))}
-  document.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click',()=>{settings.mode=b.dataset.mode;document.querySelectorAll('.mode-btn').forEach(x=>x.setAttribute('aria-pressed',x===b));$('categorySection').classList.toggle('hidden',settings.mode!=='category');$('operationSection').classList.toggle('hidden',settings.mode==='all');$('selectionHint').textContent=settings.mode==='category'?'選んだ分類の類題が出ます。数字や場面は問題ごとに変わります。':settings.mode==='operation'?'選んだ演算の中からランダムに出ます。2つ以上選ぶこともできます。':'26種類すべてからランダムに出ます。';syncOpButtons()}));
-  document.querySelectorAll('.op-btn[data-op]').forEach(b=>b.addEventListener('click',()=>{const op=b.dataset.op;if(settings.mode==='operation'){if(settings.selectedOps.has(op)){if(settings.selectedOps.size>1)settings.selectedOps.delete(op)}else settings.selectedOps.add(op)}else{settings.op=op;updateCategories()}syncOpButtons()}));
+  document.querySelectorAll('.mode-btn').forEach(b=>b.addEventListener('click',()=>{settings.mode=b.dataset.mode;syncMode()}));
+  document.querySelectorAll('.op-btn[data-op]').forEach(b=>b.addEventListener('click',()=>{const op=b.dataset.op;if(settings.mode==='operation'){if(settings.selectedOps.has(op)){if(settings.selectedOps.size>1)settings.selectedOps.delete(op)}else{settings.selectedOps.add(op);META.filter(m=>m[1]===op).forEach(m=>settings.selectedCategories.add(m[0]))}updateRandomCategories()}else{settings.op=op;updateCategories()}syncOpButtons()}));
+  $('selectAllCategories').addEventListener('click',()=>{eligibleCategories().forEach(m=>settings.selectedCategories.add(m[0]));updateRandomCategoryState()});
+  $('clearCategories').addEventListener('click',()=>{eligibleCategories().forEach(m=>settings.selectedCategories.delete(m[0]));updateRandomCategoryState()});
+  $('toggleScratch').addEventListener('click',()=>{settings.showScratch=!settings.showScratch;updateProblemOptions()});
+  $('toggleSteps').addEventListener('click',()=>{settings.showSteps=!settings.showSteps;updateProblemOptions()});
   document.querySelectorAll('.sound-btn').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.sound;settings.sounds[key]=!settings.sounds[key];b.setAttribute('aria-pressed',settings.sounds[key]);b.textContent=(key==='correct'?'正解音 ':'不正解音 ')+(settings.sounds[key]?'あり':'なし')}));
   $('categorySelect').addEventListener('change',e=>{settings.category=Number(e.target.value)});$('levelSelect').addEventListener('change',e=>{settings.level=e.target.value});
   document.querySelectorAll('.count-preset').forEach(b=>b.addEventListener('click',()=>{settings.questionCount=Number(b.dataset.count);$('questionCountInput').value=String(settings.questionCount);syncCountPresets()}));
@@ -861,8 +925,9 @@
   $('recordsBtn').addEventListener('click',()=>openRecords());$('switchUserBtn').addEventListener('click',showLogin);$('closeRecordsBtn').addEventListener('click',closeRecords);$('loginBtn').addEventListener('click',login);$('nameNextBtn').addEventListener('click',advanceNameStep);$('avatarBackBtn').addEventListener('click',()=>setLoginStep(1));$('avatarNextBtn').addEventListener('click',()=>setLoginStep(3));$('themeBackBtn').addEventListener('click',()=>setLoginStep(2));$('nameInput').addEventListener('input',()=>{$('loginError').textContent='' });$('nameInput').addEventListener('blur',syncChoicesFromName);
   window.addEventListener('resize',()=>{if(!$('recordsOverlay').classList.contains('hidden'))fitAdventureBoard()});
   document.addEventListener('keydown',e=>{if(!$('loginOverlay').classList.contains('hidden')){if(e.key==='Enter'){if(loginStep===1)advanceNameStep();else if(loginStep===2)setLoginStep(3);else login()}return}if(!$('recordsOverlay').classList.contains('hidden')){if(e.key==='Escape')closeRecords();return}if($('problemScreen').classList.contains('hidden'))return;if(/^\d$/.test(e.key))enterKey(e.key);else if(e.key==='Backspace')enterKey('back');else if(e.key==='Enter')check()});
-  updateCategories();updateHeader();renderRecentUsers();renderProfileChoices();syncCountPresets();initScratchpad();$('nameInput').value=recordStore.profiles[recordStore.lastUserKey]?.name||'';
+  updateCategories();syncMode();updateProblemOptions();updateHeader();renderRecentUsers();renderProfileChoices();syncCountPresets();initScratchpad();$('nameInput').value=recordStore.profiles[recordStore.lastUserKey]?.name||'';
 })();
 </script>
 </body>
 </html>
+
