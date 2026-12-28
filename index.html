@@ -244,6 +244,60 @@
 .icoa-home-fixed{position:fixed!important;left:10px!important;bottom:10px!important;z-index:9999!important}
 @media print{.icoa-home-link{display:none!important}}
 </style>
+<script id="icoa-analytics">
+(function(){
+  'use strict';
+  const id='G-7L62NP9ST4', key='icoaplus.analytics.preference.v1';
+  const hosted=location.protocol==='https:'&&location.hostname==='icoaplus.github.io';
+  let preference='allow', loaded=false;
+  try { preference=localStorage.getItem(key)||'allow'; } catch(e) {}
+  window['ga-disable-'+id]=true;
+  function start(){
+    if(!hosted || preference!=='allow' || loaded) return;
+    loaded=true; window['ga-disable-'+id]=false;
+    window.dataLayer=window.dataLayer||[];
+    window.gtag=function(){window.dataLayer.push(arguments);};
+    gtag('js',new Date());
+    gtag('config',id,{allow_google_signals:false,allow_ad_personalization_signals:false,send_page_view:true,page_location:location.origin+location.pathname});
+    const tag=document.createElement('script');tag.async=true;
+    tag.src='https://www.googletagmanager.com/gtag/js?id='+id;
+    document.head.appendChild(tag);
+  }
+  function refresh(){
+    const status=document.getElementById('icoa-analytics-status');
+    if(status) status.textContent=(preference==='allow'?'通常利用（計測あり）':preference==='test'?'動作確認モード（計測なし）':preference==='deny'?'計測しない':'通常利用（計測あり）');
+  }
+  function setPreference(value){
+    preference=value;
+    try {localStorage.setItem(key,value);} catch(e){}
+    window['ga-disable-'+id]=value!=='allow'||!hosted;
+    if(value==='allow') start();
+    refresh();
+  }
+  start();
+  document.addEventListener('DOMContentLoaded',function(){
+    refresh();
+    document.querySelectorAll('[data-icoa-analytics-choice]').forEach(function(button){
+      button.addEventListener('click',function(){setPreference(button.dataset.icoaAnalyticsChoice);});
+    });
+    function trackMaterial(event){
+      if(!hosted||preference!=='allow'||!loaded||typeof window.gtag!=='function') return;
+      if(event.type==='auxclick'&&event.button!==1) return;
+      const link=event.target.closest&&event.target.closest('.mat a.go[href]');
+      if(!link) return;
+      const url=new URL(link.href,location.href);
+      if(url.origin!==location.origin) return;
+      const material=url.pathname.split('/').filter(Boolean)[0];
+      if(!material||!/^[a-zA-Z0-9_.-]+$/.test(material)) return;
+      window.gtag('event','material_click',{material_id:material,transport_type:'beacon'});
+    }
+    document.addEventListener('click',trackMaterial,true);
+    document.addEventListener('auxclick',trackMaterial,true);
+  });
+  window.addEventListener('storage',function(e){if(e.key===key||e.key===null){try{preference=localStorage.getItem(key)||'allow';}catch(err){preference='allow';}window['ga-disable-'+id]=preference!=='allow'||!hosted;start();refresh();}});
+})();
+</script>
+
 </head>
 <body><a class="icoa-home-link icoa-home-fixed" href="https://icoaplus.github.io/materials/">ホームにもどる</a>
 <div class="app">
